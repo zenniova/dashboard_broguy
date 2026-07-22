@@ -14,13 +14,33 @@
 </head>
 <body>
   <div class="app">
-    <aside class="sidebar">
+    <header class="mobile-topbar">
+      <button class="icon-btn" id="btn-menu" aria-label="Menu">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+        </svg>
+      </button>
+      <div class="mobile-brand">
+        <strong>Broguy</strong>
+        <span>Dashboard</span>
+      </div>
+      <button class="icon-btn" id="btn-upload-mobile" aria-label="Upload">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+      </button>
+    </header>
+
+    <div class="sidebar-overlay" id="sidebar-overlay"></div>
+
+    <aside class="sidebar" id="sidebar">
       <div class="logo">
         <div class="logo-icon">B</div>
         <div class="logo-text">
           <h1>Broguy</h1>
           <span>Analytics Hub</span>
         </div>
+        <button class="icon-btn sidebar-close" id="btn-close-menu" aria-label="Tutup menu">✕</button>
       </div>
 
       <nav class="nav">
@@ -68,7 +88,7 @@
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
               Refresh
             </button>
-            <button class="btn btn-primary" id="btn-upload">Upload CSV</button>
+            <button class="btn btn-primary" id="btn-upload">Upload File</button>
           </div>
         </div>
 
@@ -241,7 +261,7 @@
         <div class="page-header">
           <div>
             <h2>Upload Data</h2>
-            <p id="import-subtitle">Upload CSV stok & penjualan untuk update dashboard</p>
+            <p id="import-subtitle">Upload CSV atau Excel (stok & penjualan)</p>
           </div>
           <div class="header-actions">
             <button class="btn btn-primary" id="btn-upload-2">Upload Satu File</button>
@@ -250,21 +270,21 @@
 
         <div class="upload-batch-card">
           <h3>📤 Upload Harian</h3>
-          <p>Upload kedua file sekaligus untuk update dashboard</p>
+          <p>Upload kedua file sekaligus (CSV / Excel .xlsx)</p>
           <div class="upload-batch-grid">
             <div class="upload-zone" id="zone-stock">
               <div class="upload-zone-icon">📦</div>
               <div class="upload-zone-label">File Stok</div>
-              <div class="upload-zone-hint">Stock05-*.csv</div>
-              <input type="file" id="batch-stock" accept=".csv" hidden>
+              <div class="upload-zone-hint">Stock05-*.csv / .xlsx</div>
+              <input type="file" id="batch-stock" accept=".csv,.xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
               <div class="upload-zone-file" id="batch-stock-name">Belum dipilih</div>
               <button class="btn btn-ghost btn-sm" id="btn-pick-stock">Pilih File</button>
             </div>
             <div class="upload-zone" id="zone-sales">
               <div class="upload-zone-icon">📈</div>
               <div class="upload-zone-label">File Penjualan</div>
-              <div class="upload-zone-hint">MVSR_*_Export.csv</div>
-              <input type="file" id="batch-sales" accept=".csv" hidden>
+              <div class="upload-zone-hint">MVSR_*.csv / .xlsx</div>
+              <input type="file" id="batch-sales" accept=".csv,.xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
               <div class="upload-zone-file" id="batch-sales-name">Belum dipilih</div>
               <button class="btn btn-ghost btn-sm" id="btn-pick-sales">Pilih File</button>
             </div>
@@ -276,10 +296,10 @@
 
         <div class="info-card" id="local-import-info">
           <h4>📁 Mode Lokal (Opsional)</h4>
-          <p>Letakkan file CSV ke folder berikut untuk auto-import:</p>
+          <p>Letakkan file CSV/Excel ke folder berikut untuk auto-import:</p>
           <div class="code-list">
-            <code>data/incoming/stock/</code> — Export stok (Stock05-*.csv)<br>
-            <code>data/incoming/sales/</code> — Laporan MVSR (MVSR_*_Export.csv)
+            <code>data/incoming/stock/</code> — Export stok (Stock05-*.csv / .xlsx)<br>
+            <code>data/incoming/sales/</code> — Laporan MVSR (MVSR_*.csv / .xlsx)
           </div>
           <button class="btn btn-ghost" id="btn-scan" style="margin-top:12px">Scan Folder</button>
         </div>
@@ -336,7 +356,7 @@
 
   <div class="modal-overlay" id="upload-modal">
     <div class="modal">
-      <h3>Upload CSV</h3>
+      <h3>Upload File</h3>
       <div class="form-group">
         <label>Tipe Import</label>
         <select id="upload-type">
@@ -346,8 +366,8 @@
         </select>
       </div>
       <div class="form-group">
-        <label>File CSV</label>
-        <input type="file" id="upload-file" accept=".csv">
+        <label>File CSV / Excel</label>
+        <input type="file" id="upload-file" accept=".csv,.xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
       </div>
       <div class="modal-actions">
         <button class="btn btn-ghost" id="btn-cancel-upload">Batal</button>
@@ -355,6 +375,29 @@
       </div>
     </div>
   </div>
+
+  <nav class="mobile-bottom-nav" id="mobile-bottom-nav">
+    <button class="bottom-nav-item active" data-section="overview">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+      <span>Home</span>
+    </button>
+    <button class="bottom-nav-item" data-section="charts">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+      <span>Grafik</span>
+    </button>
+    <button class="bottom-nav-item" data-section="products">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+      <span>Produk</span>
+    </button>
+    <button class="bottom-nav-item" data-section="imports">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      <span>Upload</span>
+    </button>
+    <button class="bottom-nav-item" data-section="export">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      <span>Export</span>
+    </button>
+  </nav>
 
   <div class="toast" id="toast"></div>
   <script src="/static/js/dashboard.js"></script>

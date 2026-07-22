@@ -500,23 +500,52 @@ async function loadAppConfig() {
   }
 }
 
-document.querySelectorAll(".nav-item").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll(".nav-item").forEach((b) => b.classList.remove("active"));
-    btn.classList.add("active");
-    document.querySelectorAll("section").forEach((s) => s.classList.add("hidden"));
-    document.getElementById(`section-${btn.dataset.section}`).classList.remove("hidden");
-
-    const section = btn.dataset.section;
-    if (section === "overview") renderFromStore();
-    if (section === "imports") renderImportList(dataStore?.imports || [], "import-list-full");
-    if (section === "products") renderProductsTable();
-    if (section === "charts") {
-      if (!renderChartsFromStore()) loadChartsPage();
-    }
-    if (section === "export") loadExportPreview();
+function navigateTo(section) {
+  document.querySelectorAll(".nav-item").forEach((b) => {
+    b.classList.toggle("active", b.dataset.section === section);
   });
+  document.querySelectorAll(".bottom-nav-item").forEach((b) => {
+    b.classList.toggle("active", b.dataset.section === section);
+  });
+  document.querySelectorAll("section").forEach((s) => s.classList.add("hidden"));
+  document.getElementById(`section-${section}`).classList.remove("hidden");
+  closeMobileMenu();
+
+  if (section === "overview") renderFromStore();
+  if (section === "imports") renderImportList(dataStore?.imports || [], "import-list-full");
+  if (section === "products") renderProductsTable();
+  if (section === "charts") {
+    if (!renderChartsFromStore()) loadChartsPage();
+  }
+  if (section === "export") loadExportPreview();
+}
+
+function openMobileMenu() {
+  document.getElementById("sidebar")?.classList.add("open");
+  document.getElementById("sidebar-overlay")?.classList.add("active");
+}
+
+function closeMobileMenu() {
+  document.getElementById("sidebar")?.classList.remove("open");
+  document.getElementById("sidebar-overlay")?.classList.remove("active");
+}
+
+document.querySelectorAll(".nav-item").forEach((btn) => {
+  btn.addEventListener("click", () => navigateTo(btn.dataset.section));
 });
+
+document.querySelectorAll(".bottom-nav-item").forEach((btn) => {
+  btn.addEventListener("click", () => navigateTo(btn.dataset.section));
+});
+
+document.getElementById("btn-menu")?.addEventListener("click", openMobileMenu);
+document.getElementById("btn-close-menu")?.addEventListener("click", closeMobileMenu);
+document.getElementById("sidebar-overlay")?.addEventListener("click", closeMobileMenu);
+document.getElementById("btn-upload-mobile")?.addEventListener("click", () => {
+  navigateTo("imports");
+});
+
+// Navigation (legacy handlers replaced by navigateTo)
 
 async function loadChartsPage() {
   if (preferCache() && renderChartsFromStore()) return;

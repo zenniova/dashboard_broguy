@@ -28,6 +28,46 @@ def read_csv_rows(filepath: Path) -> list[dict[str, str]]:
         return [row for row in reader if any(value and value.strip() for value in row.values())]
 
 
+def read_excel_rows(filepath: Path) -> list[dict[str, str]]:
+    from openpyxl import load_workbook
+
+    workbook = load_workbook(filepath, read_only=True, data_only=True)
+    sheet = workbook.active
+    rows_iter = sheet.iter_rows(values_only=True)
+    try:
+        headers = next(rows_iter)
+    except StopIteration:
+        workbook.close()
+        return []
+
+    keys = [str(h).strip() if h is not None else f"col_{i}" for i, h in enumerate(headers)]
+    result = []
+    for values in rows_iter:
+        row = {}
+        has_value = False
+        for key, value in zip(keys, values):
+            text = "" if value is None else str(value).strip()
+            row[key] = text
+            if text:
+                has_value = True
+        if has_value:
+            result.append(row)
+    workbook.close()
+    return result
+
+
+SUPPORTED_EXTENSIONS = {".csv", ".xlsx", ".xlsm"}
+
+
+def read_table_rows(filepath: Path) -> list[dict[str, str]]:
+    suffix = filepath.suffix.lower()
+    if suffix == ".csv":
+        return read_csv_rows(filepath)
+    if suffix in {".xlsx", ".xlsm"}:
+        return read_excel_rows(filepath)
+    raise ValueError(f"Format file tidak didukung: {suffix}")
+
+
 def normalize_key(key: str) -> str:
     return key.strip().lower().replace(" ", "_")
 
@@ -121,7 +161,7 @@ def import_stock_csv(db: Session, filepath: Path, snapshot_date: date | None = N
     if should_skip_duplicate(db, filename):
         return {"status": "skipped", "message": "File sudah pernah diimport", "records": 0}
 
-    rows = read_csv_rows(filepath)
+    rows = read_table_rows(filepath)
     snapshot_date = snapshot_date or parse_date_from_filename(filename) or date.today()
     updated = 0
 
@@ -194,7 +234,7 @@ def import_mvsr_csv(db: Session, filepath: Path, report_date: date | None = None
     if should_skip_duplicate(db, filename):
         return {"status": "skipped", "message": "File sudah pernah diimport", "records": 0}
 
-    rows = read_csv_rows(filepath)
+    rows = read_table_rows(filepath)
     report_date = report_date or parse_date_from_filename(filename) or date.today()
     imported = 0
 
@@ -269,8 +309,8 @@ def import_mvsr_csv(db: Session, filepath: Path, report_date: date | None = None
 
 
 def import_file(db: Session, filepath: Path, folder_hint: str | None = None) -> dict:
-    if not filepath.exists() or filepath.suffix.lower() != ".csv":
-        return {"status": "ignored", "message": "Bukan file CSV"}
+    if not filepath.exists() or filepath.suffix.lower() not in SUPPORTED_EXTENSIONS:
+        return {"status": "ignored", "message": "Format harus CSV atau Excel (.xlsx)"}
 
     file_type = detect_file_type(filepath.name, folder_hint)
     if file_type == "stock":
@@ -287,13 +327,22 @@ def import_upload(
     filename: str,
     import_type: str = "auto",
 ) -> dict:
-    if not filename.lower().endswith(".csv"):
-        return {"status": "error", "message": "Hanya file CSV yang didukung", "records": 0}
+    suffix = Path(filename).suffix.lower()
+    if suffix not in SUPPORTED_EXTENSIONS:
+        return {
+            "status": "error",
+            "message": "Format harus CSV atau Excel (.xlsx / .xlsm)",
+            "records": 0,
+        }
 
     hint = import_type if import_type != "auto" else None
     file_type = detect_file_type(filename, hint)
     if not file_type:
-        return {"status": "error", "message": "Tidak bisa mendeteksi tipe file CSV", "records": 0}
+        return {
+            "status": "error",
+            "message": "Tidak bisa mendeteksi tipe file. Pilih tipe Stok/Penjualan manual.",
+            "records": 0,
+        }
 
     tmp_dir = Path(tempfile.gettempdir()) / "broguy_uploads"
     tmp_dir.mkdir(parents=True, exist_ok=True)
@@ -311,6 +360,9 @@ def scan_incoming_folder(db: Session, incoming_root: Path) -> list[dict]:
     for hint, folder in [("stock", incoming_root / "stock"), ("sales", incoming_root / "sales")]:
         if not folder.exists():
             continue
-        for filepath in sorted(folder.glob("*.csv")):
+        files = []
+        for ext in SUPPORTED_EXTENSIONS:
+            files.extend(folder.glob(f"*{ext}"))
+        for filepath in sorted(files):
             results.append(import_file(db, filepath, folder_hint=hint))
     return results
