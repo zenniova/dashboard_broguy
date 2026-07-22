@@ -626,6 +626,38 @@ tbody tr:hover { background: var(--bg-card-hover); }
 .days-warning { color: var(--warning); }
 .days-healthy { color: var(--success); }
 
+.sort-arrows {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
+.sort-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 8px;
+  line-height: 1;
+  padding: 0 1px;
+  cursor: pointer;
+  opacity: 0.55;
+}
+
+.sort-btn:hover,
+.sort-btn.active {
+  color: var(--accent-light);
+  opacity: 1;
+}
+
+th[data-sort] {
+  white-space: nowrap;
+  user-select: none;
+}
+.days-warning { color: var(--warning); }
+.days-healthy { color: var(--success); }
+
 .chart-empty {
   display: flex;
   align-items: center;

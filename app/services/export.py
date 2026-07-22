@@ -61,7 +61,7 @@ def export_products_excel(db: Session) -> BytesIO:
     ws.title = "Analisis Produk"
 
     headers = [
-        "MSKU", "Nama Produk", "Varian", "Stok Tersedia",
+        "MSKU", "Nama Produk", "Kategori", "Varian", "Stok Tersedia",
         "Total Penjualan", "Penjualan Efektif", "Avg/Hari",
         "Estimasi Habis", "Status",
     ]
@@ -72,6 +72,7 @@ def export_products_excel(db: Session) -> BytesIO:
         ws.append([
             item["master_sku"],
             item["nama_produk"],
+            item.get("kategori") or "-",
             item["nama_varian"],
             item["stok_tersedia"],
             item["total_penjualan"],
@@ -117,14 +118,14 @@ def export_dashboard_excel(db: Session) -> BytesIO:
 
     ws_products = wb.create_sheet("Semua Produk")
     headers = [
-        "MSKU", "Nama Produk", "Varian", "Stok", "Total Penjualan",
+        "MSKU", "Nama Produk", "Kategori", "Varian", "Stok", "Total Penjualan",
         "Penjualan Efektif", "Avg/Hari", "Estimasi Habis", "Status",
     ]
     ws_products.append(headers)
     _style_header_row(ws_products, 1, len(headers))
     for item in _get_all_products(db):
         ws_products.append([
-            item["master_sku"], item["nama_produk"], item["nama_varian"],
+            item["master_sku"], item["nama_produk"], item.get("kategori") or "-", item["nama_varian"],
             item["stok_tersedia"], item["total_penjualan"], item["penjualan_efektif"],
             item["avg_daily_sales"], _format_days(item["days_remaining"]),
             STATUS_LABELS.get(item["status"], item["status"]),

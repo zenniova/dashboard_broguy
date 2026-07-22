@@ -4,6 +4,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models import ImportLog, Product, SalesReport, StockHistory
+from app.services.categories import get_sku_category, list_categories, load_sku_categories
 
 DAYS_CRITICAL = 7
 DAYS_WARNING = 30
@@ -73,10 +74,15 @@ def get_product_insights(
 
     if search:
         like = f"%{search}%"
+        matching_skus = [
+            sku for sku, cat in (load_sku_categories().get("sku_to_category") or {}).items()
+            if search.lower() in cat.lower()
+        ]
         query = query.filter(
             (Product.master_sku.ilike(like))
             | (Product.nama_produk.ilike(like))
             | (Product.nama_varian.ilike(like))
+            | (Product.master_sku.in_(matching_skus) if matching_skus else False)
         )
 
     products = query.all()
@@ -89,6 +95,7 @@ def get_product_insights(
                 "master_sku": p.master_sku,
                 "nama_produk": p.nama_produk or "-",
                 "nama_varian": p.nama_varian or "-",
+                "kategori": get_sku_category(p.master_sku) or "-",
                 "stok_tersedia": p.stok_tersedia,
                 "total_penjualan": p.total_penjualan,
                 "penjualan_efektif": p.penjualan_efektif,
@@ -260,7 +267,7 @@ def get_stock_depletion_chart(db: Session, limit: int = 15) -> dict:
 
 
 def get_category_depletion_chart(db: Session, limit: int = 15) -> dict:
-    """Aggregate stockout risk by Nama Master Produk (nama_produk)."""
+    """Aggregate stockout risk by Nama Master Produk (nama_produk from sales/stock)."""
     products = db.query(Product).filter(Product.avg_daily_sales > 0).all()
     categories: dict[str, dict] = {}
 
@@ -307,6 +314,81 @@ def get_category_depletion_chart(db: Session, limit: int = 15) -> dict:
     }
 
 
+def get_sku_catalog_depletion_chart(db: Session, limit: int = 15) -> dict:
+    """Stockout risk grouped by baked-in Nama SKU category (SKU PRODUK mapping)."""
+    products = db.query(Product).filter(Product.avg_daily_sales > 0).all()
+    categories: dict[str, dict] = {}
+
+    for p in products:
+        days = estimate_days_remaining(p.stok_tersedia, p.avg_daily_sales)
+        if days is None or p.stok_tersedia <= 0 or days > 30:
+            continue
+
+        kategori = get_sku_category(p.master_sku)
+        if not kategori:
+            continue
+
+        bucket = categories.setdefault(
+            kategori,
+            {"stok": 0, "avg_daily": 0.0, "sku_count": 0, "min_days": None},
+        )
+        bucket["stok"] += p.stok_tersedia
+        bucket["avg_daily"] += p.avg_daily_sales
+        bucket["sku_count"] += 1
+        bucket["min_days"] = days if bucket["min_days"] is None else min(bucket["min_days"], days)
+
+    items = []
+    for nama, bucket in categories.items():
+        days = estimate_days_remaining(bucket["stok"], bucket["avg_daily"])
+        if days is None:
+            continue
+        items.append({
+            "label": nama[:40] + ("…" if len(nama) > 40 else ""),
+            "full_label": nama,
+            "days": days,
+            "min_days": round(bucket["min_days"], 1) if bucket["min_days"] is not None else days,
+            "stok": bucket["stok"],
+            "avg_daily": round(bucket["avg_daily"], 2),
+            "sku_count": bucket["sku_count"],
+        })
+
+    items.sort(key=lambda x: x["days"])
+    items = items[:limit]
+    return {
+        "labels": [i["label"] for i in items],
+        "values": [i["days"] for i in items],
+        "full_labels": [i["full_label"] for i in items],
+        "stok": [i["stok"] for i in items],
+        "avg_daily": [i["avg_daily"] for i in items],
+        "sku_count": [i["sku_count"] for i in items],
+        "min_days": [i["min_days"] for i in items],
+    }
+
+
+def get_sku_catalog_summary(db: Session) -> dict:
+    mapping = load_sku_categories().get("sku_to_category") or {}
+    products = db.query(Product).all()
+    matched = 0
+    by_cat: dict[str, int] = {}
+    for p in products:
+        cat = mapping.get(p.master_sku)
+        if not cat:
+            continue
+        matched += 1
+        by_cat[cat] = by_cat.get(cat, 0) + 1
+
+    top = sorted(by_cat.items(), key=lambda x: -x[1])[:15]
+    return {
+        "catalog_skus": len(mapping),
+        "catalog_categories": len(list_categories()),
+        "matched_products": matched,
+        "top_categories": {
+            "labels": [c for c, _ in top],
+            "values": [n for _, n in top],
+        },
+    }
+
+
 def get_import_logs(db: Session, limit: int = 20) -> list[dict]:
     logs = db.query(ImportLog).order_by(ImportLog.imported_at.desc()).limit(limit).all()
     return [
@@ -336,6 +418,8 @@ def get_dashboard_snapshot(db: Session) -> dict:
         "top_sellers_chart": get_top_sellers_chart(db, limit=15),
         "depletion_chart": get_stock_depletion_chart(db, limit=15),
         "category_depletion_chart": get_category_depletion_chart(db, limit=15),
+        "sku_catalog_depletion_chart": get_sku_catalog_depletion_chart(db, limit=15),
+        "sku_catalog_summary": get_sku_catalog_summary(db),
         "imports": get_import_logs(db, limit=50),
         "captured_at": date.today().isoformat(),
     }

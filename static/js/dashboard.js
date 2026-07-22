@@ -1,9 +1,10 @@
 let currentPage = 1;
+let productSort = { key: "days_remaining", dir: "asc" };
 const charts = {};
 let appConfig = { upload_only: false, features: { folder_watch: true, folder_scan: true } };
 let dataStore = null;
 
-const CACHE_KEY = "broguy_dashboard_cache_v2";
+const CACHE_KEY = "broguy_dashboard_cache_v3";
 const STATUS_LABELS = { healthy: "Aman", warning: "Perhatian", critical: "Kritis" };
 const CHART_COLORS = {
   primary: "#3b82f6",
@@ -365,7 +366,6 @@ function getFilteredProducts() {
   if (!hasStore()) return { items: [], total: 0, page: 1, pages: 1 };
   const search = (document.getElementById("search-input")?.value || "").trim().toLowerCase();
   const status = document.getElementById("status-filter")?.value || "all";
-  const sortBy = document.getElementById("sort-filter")?.value || "days_remaining";
   let items = [...dataStore.products];
 
   if (search) {
@@ -373,23 +373,24 @@ function getFilteredProducts() {
       (p.master_sku || "").toLowerCase().includes(search)
       || (p.nama_produk || "").toLowerCase().includes(search)
       || (p.nama_varian || "").toLowerCase().includes(search)
+      || (p.kategori || "").toLowerCase().includes(search)
     );
   }
   if (status !== "all") items = items.filter((p) => p.status === status);
 
-  const sortKeys = {
-    days_remaining: (x) => (x.days_remaining === null ? 99999 : x.days_remaining),
-    stok: (x) => x.stok_tersedia,
-    sales: (x) => -x.penjualan_efektif,
-    avg_daily: (x) => -x.avg_daily_sales,
-    sku: (x) => x.master_sku,
-  };
-  const keyFn = sortKeys[sortBy] || sortKeys.days_remaining;
+  const key = productSort.key || "days_remaining";
+  const dir = productSort.dir === "desc" ? -1 : 1;
   items.sort((a, b) => {
-    const av = keyFn(a);
-    const bv = keyFn(b);
-    if (typeof av === "string") return av.localeCompare(bv);
-    return av - bv;
+    let av = a[key];
+    let bv = b[key];
+    if (key === "days_remaining") {
+      av = av === null || av === undefined ? 99999 : av;
+      bv = bv === null || bv === undefined ? 99999 : bv;
+    }
+    if (typeof av === "string" || typeof bv === "string") {
+      return String(av || "").localeCompare(String(bv || ""), "id", { sensitivity: "base" }) * dir;
+    }
+    return ((Number(av) || 0) - (Number(bv) || 0)) * dir;
   });
 
   const perPage = 50;
@@ -402,12 +403,18 @@ function getFilteredProducts() {
 
 function renderProductsTable() {
   const data = getFilteredProducts();
+  document.querySelectorAll(".sort-btn").forEach((btn) => {
+    const active = btn.dataset.sort === productSort.key && btn.dataset.dir === productSort.dir;
+    btn.classList.toggle("active", active);
+  });
+
   document.getElementById("products-table-body").innerHTML = data.items.map((p) => `
     <tr class="row-${p.status}">
       <td>
         <div style="font-size:13px;font-weight:500;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${p.nama_produk}">${p.nama_produk}</div>
         <div style="font-size:11px;color:var(--text-muted)">${p.nama_varian}</div>
       </td>
+      <td style="font-size:12px">${p.kategori || "-"}</td>
       <td style="font-family:monospace;font-size:11px">${p.master_sku}</td>
       <td style="font-weight:600">${formatNumber(p.stok_tersedia)}</td>
       <td>${formatNumber(p.total_penjualan)}</td>
@@ -422,6 +429,7 @@ function renderProductsTable() {
   document.getElementById("btn-prev").disabled = data.page <= 1;
   document.getElementById("btn-next").disabled = data.page >= data.pages;
 }
+
 
 function renderImportList(logs, targetId) {
   const el = document.getElementById(targetId);
@@ -471,9 +479,14 @@ function renderChartsFromStore() {
   renderTopSellersChart("chart-top-sellers", dataStore.top_sellers_chart || { labels: [], values: [], full_labels: [] });
   renderDepletionChart(dataStore.depletion_chart || { labels: [], values: [] }, "chart-depletion");
   renderDepletionChart(
+    dataStore.sku_catalog_depletion_chart || { labels: [], values: [] },
+    "chart-sku-catalog-depletion",
+    { emptyText: "Tidak ada kategori katalog dengan estimasi habis ≤30 hari" }
+  );
+  renderDepletionChart(
     dataStore.category_depletion_chart || { labels: [], values: [] },
     "chart-category-depletion",
-    { emptyText: "Tidak ada kategori dengan estimasi habis ≤30 hari" }
+    { emptyText: "Tidak ada Nama Master Produk dengan estimasi habis ≤30 hari" }
   );
   return true;
 }
@@ -561,12 +574,13 @@ async function loadChartsPage() {
   if (preferCache() && renderChartsFromStore()) return;
   try {
     const days = document.getElementById("chart-period").value;
-    const [stockData, salesData, statusData, topData, depletionData, categoryDepletion] = await Promise.all([
+    const [stockData, salesData, statusData, topData, depletionData, catalogDepletion, categoryDepletion] = await Promise.all([
       fetchJSON(`/api/trends/stock?days=${days}`),
       fetchJSON(`/api/trends/sales?days=${days}`),
       fetchJSON("/api/charts/status"),
       fetchJSON("/api/charts/top-sellers?limit=15"),
       fetchJSON("/api/charts/stock-depletion?limit=15"),
+      fetchJSON("/api/charts/sku-catalog-depletion?limit=15"),
       fetchJSON("/api/charts/category-depletion?limit=15"),
     ]);
     if (hasStore()) {
@@ -575,6 +589,7 @@ async function loadChartsPage() {
       dataStore.status_chart = statusData;
       dataStore.top_sellers_chart = topData;
       dataStore.depletion_chart = depletionData;
+      dataStore.sku_catalog_depletion_chart = catalogDepletion;
       dataStore.category_depletion_chart = categoryDepletion;
       saveCache(dataStore);
     }
@@ -583,8 +598,11 @@ async function loadChartsPage() {
     renderStatusChart("chart-status-full", statusData, "60%");
     renderTopSellersChart("chart-top-sellers", topData);
     renderDepletionChart(depletionData, "chart-depletion");
+    renderDepletionChart(catalogDepletion, "chart-sku-catalog-depletion", {
+      emptyText: "Tidak ada kategori katalog dengan estimasi habis ≤30 hari",
+    });
     renderDepletionChart(categoryDepletion, "chart-category-depletion", {
-      emptyText: "Tidak ada kategori dengan estimasi habis ≤30 hari",
+      emptyText: "Tidak ada Nama Master Produk dengan estimasi habis ≤30 hari",
     });
   } catch {
     renderChartsFromStore();
@@ -663,10 +681,18 @@ document.getElementById("status-filter").addEventListener("change", () => {
   currentPage = 1;
   renderProductsTable();
 });
-document.getElementById("sort-filter").addEventListener("change", () => {
-  currentPage = 1;
-  renderProductsTable();
-});
+
+function setupProductSortButtons() {
+  document.querySelectorAll(".sort-btn").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      productSort = { key: btn.dataset.sort, dir: btn.dataset.dir };
+      currentPage = 1;
+      renderProductsTable();
+    });
+  });
+}
+
 document.getElementById("btn-prev").addEventListener("click", () => {
   if (currentPage > 1) {
     currentPage--;
@@ -873,7 +899,8 @@ async function exportChartsPdf(filename) {
       ["chart-status-full", "Distribusi Status"],
       ["chart-top-sellers", "Top 15 Produk Terlaris"],
       ["chart-depletion", "Estimasi Stok Habis per SKU"],
-      ["chart-category-depletion", "Estimasi Stok Habis per Kategori"],
+      ["chart-sku-catalog-depletion", "Estimasi Stok Habis per Kategori Katalog"],
+      ["chart-category-depletion", "Estimasi Stok Habis per Nama Master Produk"],
     ];
 
     let added = 0;
@@ -1040,6 +1067,7 @@ async function init() {
   loadCache();
   await loadAppConfig();
   setupBatchUpload();
+  setupProductSortButtons();
 
   if (hasStore()) {
     renderFromStore();

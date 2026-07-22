@@ -186,7 +186,11 @@
             <div class="chart-container chart-container-lg"><canvas id="chart-depletion"></canvas></div>
           </div>
           <div class="chart-card chart-card-wide">
-            <div class="chart-card-header"><h3>Estimasi Stok Habis per Kategori (≤30 Hari)</h3><span class="chart-badge">Nama Master Produk</span></div>
+            <div class="chart-card-header"><h3>Estimasi Stok Habis per Kategori Katalog (≤30 Hari)</h3><span class="chart-badge">Nama SKU bawaan</span></div>
+            <div class="chart-container chart-container-lg"><canvas id="chart-sku-catalog-depletion"></canvas></div>
+          </div>
+          <div class="chart-card chart-card-wide">
+            <div class="chart-card-header"><h3>Estimasi Stok Habis per Nama Master Produk (≤30 Hari)</h3><span class="chart-badge">Dari MVSR</span></div>
             <div class="chart-container chart-container-lg"><canvas id="chart-category-depletion"></canvas></div>
           </div>
         </div>
@@ -217,19 +221,12 @@
           <div class="table-header">
             <h3>Semua Produk</h3>
             <div class="table-controls">
-              <input type="text" class="search-input" id="search-input" placeholder="Cari SKU / produk...">
+              <input type="text" class="search-input" id="search-input" placeholder="Cari SKU / produk / kategori...">
               <select class="filter-select" id="status-filter">
                 <option value="all">Semua Status</option>
                 <option value="critical">Kritis</option>
                 <option value="warning">Perhatian</option>
                 <option value="healthy">Aman</option>
-              </select>
-              <select class="filter-select" id="sort-filter">
-                <option value="days_remaining">Estimasi Habis</option>
-                <option value="stok">Stok Terendah</option>
-                <option value="sales">Penjualan Tertinggi</option>
-                <option value="avg_daily">Avg Harian</option>
-                <option value="sku">SKU</option>
               </select>
             </div>
           </div>
@@ -237,14 +234,15 @@
             <table>
               <thead>
                 <tr>
-                  <th>Produk</th>
-                  <th>MSKU</th>
-                  <th>Stok</th>
-                  <th>Total Penjualan</th>
-                  <th>Efektif</th>
-                  <th>Avg/Hari</th>
-                  <th>Estimasi Habis</th>
-                  <th>Status</th>
+                  <th data-sort="nama_produk">Produk <span class="sort-arrows"><button type="button" class="sort-btn" data-sort="nama_produk" data-dir="asc" title="A-Z">▲</button><button type="button" class="sort-btn" data-sort="nama_produk" data-dir="desc" title="Z-A">▼</button></span></th>
+                  <th data-sort="kategori">Kategori <span class="sort-arrows"><button type="button" class="sort-btn" data-sort="kategori" data-dir="asc">▲</button><button type="button" class="sort-btn" data-sort="kategori" data-dir="desc">▼</button></span></th>
+                  <th data-sort="master_sku">MSKU <span class="sort-arrows"><button type="button" class="sort-btn" data-sort="master_sku" data-dir="asc">▲</button><button type="button" class="sort-btn" data-sort="master_sku" data-dir="desc">▼</button></span></th>
+                  <th data-sort="stok_tersedia">Stok <span class="sort-arrows"><button type="button" class="sort-btn" data-sort="stok_tersedia" data-dir="asc">▲</button><button type="button" class="sort-btn" data-sort="stok_tersedia" data-dir="desc">▼</button></span></th>
+                  <th data-sort="total_penjualan">Total Penjualan <span class="sort-arrows"><button type="button" class="sort-btn" data-sort="total_penjualan" data-dir="asc">▲</button><button type="button" class="sort-btn" data-sort="total_penjualan" data-dir="desc">▼</button></span></th>
+                  <th data-sort="penjualan_efektif">Efektif <span class="sort-arrows"><button type="button" class="sort-btn" data-sort="penjualan_efektif" data-dir="asc">▲</button><button type="button" class="sort-btn" data-sort="penjualan_efektif" data-dir="desc">▼</button></span></th>
+                  <th data-sort="avg_daily_sales">Avg/Hari <span class="sort-arrows"><button type="button" class="sort-btn" data-sort="avg_daily_sales" data-dir="asc">▲</button><button type="button" class="sort-btn" data-sort="avg_daily_sales" data-dir="desc">▼</button></span></th>
+                  <th data-sort="days_remaining">Estimasi Habis <span class="sort-arrows"><button type="button" class="sort-btn" data-sort="days_remaining" data-dir="asc">▲</button><button type="button" class="sort-btn" data-sort="days_remaining" data-dir="desc">▼</button></span></th>
+                  <th data-sort="status">Status <span class="sort-arrows"><button type="button" class="sort-btn" data-sort="status" data-dir="asc">▲</button><button type="button" class="sort-btn" data-sort="status" data-dir="desc">▼</button></span></th>
                 </tr>
               </thead>
               <tbody id="products-table-body"></tbody>

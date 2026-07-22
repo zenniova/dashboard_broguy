@@ -17,6 +17,7 @@ from app.services.analytics import (
     get_import_logs,
     get_product_insights,
     get_sales_trend,
+    get_sku_catalog_depletion_chart,
     get_status_distribution,
     get_stock_depletion_chart,
     get_stock_trend,
@@ -140,6 +141,11 @@ def api_stock_depletion_chart(limit: int = Query(default=15, ge=5, le=30), db: S
 @app.get("/api/charts/category-depletion")
 def api_category_depletion_chart(limit: int = Query(default=15, ge=5, le=30), db: Session = Depends(get_db)):
     return get_category_depletion_chart(db, limit=limit)
+
+
+@app.get("/api/charts/sku-catalog-depletion")
+def api_sku_catalog_depletion_chart(limit: int = Query(default=15, ge=5, le=30), db: Session = Depends(get_db)):
+    return get_sku_catalog_depletion_chart(db, limit=limit)
 
 
 @app.get("/api/export/excel/products")

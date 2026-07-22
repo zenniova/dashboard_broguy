@@ -4,6 +4,6 @@ __pycache__/
 .venv/
 venv/
 *.db
-data/
+/data/
 .DS_Store
 *.xlsx
