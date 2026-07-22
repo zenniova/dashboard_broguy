@@ -11,6 +11,7 @@ from app.config import UPLOAD_ONLY
 from app.database import INCOMING_DIR, SessionLocal, engine, get_db, init_dirs
 from app.models import Base
 from app.services.analytics import (
+    get_dashboard_snapshot,
     get_dashboard_summary,
     get_import_logs,
     get_product_insights,
@@ -72,14 +73,23 @@ def api_health():
 
 @app.get("/api/config")
 def api_config():
+    from app.config import IS_VERCEL
+
     return {
         "upload_only": UPLOAD_ONLY,
+        "platform": "vercel" if IS_VERCEL else "local",
         "features": {
             "folder_watch": not UPLOAD_ONLY,
             "folder_scan": not UPLOAD_ONLY,
             "web_upload": True,
+            "client_cache": True,
         },
     }
+
+
+@app.get("/api/snapshot")
+def api_snapshot(db: Session = Depends(get_db)):
+    return get_dashboard_snapshot(db)
 
 
 @app.get("/api/summary")

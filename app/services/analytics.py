@@ -272,3 +272,21 @@ def get_import_logs(db: Session, limit: int = 20) -> list[dict]:
         }
         for log in logs
     ]
+
+
+def get_dashboard_snapshot(db: Session) -> dict:
+    """Full dashboard payload for client-side caching (stable across menu navigation)."""
+    products = get_product_insights(db, per_page=10000)
+    return {
+        "summary": get_dashboard_summary(db),
+        "products": products["items"],
+        "alerts": get_stockout_alerts(db, limit=20),
+        "top_sellers": get_top_sellers(db, limit=10),
+        "stock_trend": get_stock_trend(db, days=30),
+        "sales_trend": get_sales_trend(db, days=30),
+        "status_chart": get_status_distribution(db),
+        "top_sellers_chart": get_top_sellers_chart(db, limit=15),
+        "depletion_chart": get_stock_depletion_chart(db, limit=15),
+        "imports": get_import_logs(db, limit=50),
+        "captured_at": date.today().isoformat(),
+    }
