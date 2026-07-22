@@ -11,6 +11,7 @@ from app.config import UPLOAD_ONLY
 from app.database import INCOMING_DIR, SessionLocal, engine, get_db, init_dirs
 from app.models import Base
 from app.services.analytics import (
+    get_category_depletion_chart,
     get_dashboard_snapshot,
     get_dashboard_summary,
     get_import_logs,
@@ -134,6 +135,11 @@ def api_top_sellers_chart(limit: int = Query(default=15, ge=5, le=30), db: Sessi
 @app.get("/api/charts/stock-depletion")
 def api_stock_depletion_chart(limit: int = Query(default=15, ge=5, le=30), db: Session = Depends(get_db)):
     return get_stock_depletion_chart(db, limit=limit)
+
+
+@app.get("/api/charts/category-depletion")
+def api_category_depletion_chart(limit: int = Query(default=15, ge=5, le=30), db: Session = Depends(get_db)):
+    return get_category_depletion_chart(db, limit=limit)
 
 
 @app.get("/api/export/excel/products")

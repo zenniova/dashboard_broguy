@@ -289,30 +289,33 @@ function renderTopSellersChart(canvasId, topData) {
   });
 }
 
-function renderDepletionChart(depletionData) {
+function renderDepletionChart(depletionData, canvasId = "chart-depletion", options = {}) {
   const depletionColors = (depletionData.values || []).map((v) =>
     v <= 7 ? CHART_COLORS.critical : v <= 30 ? CHART_COLORS.warning : CHART_COLORS.success
   );
-  const depletionContainer = document.getElementById("chart-depletion").parentElement;
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+  const depletionContainer = canvas.parentElement;
   let depletionEmpty = depletionContainer.querySelector(".chart-empty");
+  const emptyText = options.emptyText || "Tidak ada produk dengan stok tersisa ≤30 hari";
 
   if (!(depletionData.labels || []).length) {
     if (!depletionEmpty) {
       depletionEmpty = document.createElement("div");
       depletionEmpty.className = "chart-empty";
-      depletionEmpty.textContent = "Tidak ada produk dengan stok tersisa ≤30 hari";
+      depletionEmpty.textContent = emptyText;
       depletionContainer.appendChild(depletionEmpty);
     }
     depletionEmpty.style.display = "flex";
-    document.getElementById("chart-depletion").style.display = "none";
-    destroyChart("chart-depletion");
+    canvas.style.display = "none";
+    destroyChart(canvasId);
     return;
   }
 
   if (depletionEmpty) depletionEmpty.style.display = "none";
-  document.getElementById("chart-depletion").style.display = "block";
+  canvas.style.display = "block";
 
-  makeChart("chart-depletion", {
+  makeChart(canvasId, {
     type: "bar",
     data: {
       labels: depletionData.labels,
@@ -335,7 +338,9 @@ function renderDepletionChart(depletionData) {
             title: (items) => (depletionData.full_labels || [])[items[0].dataIndex] || items[0].label,
             label: (item) => {
               const idx = item.dataIndex;
-              const lines = [` ${item.raw} hari tersisa`];
+              const lines = [` Estimasi: ${item.raw} hari`];
+              if (depletionData.min_days) lines.push(` SKU tercepat: ${depletionData.min_days[idx]} hari`);
+              if (depletionData.sku_count) lines.push(` Varian: ${depletionData.sku_count[idx]} SKU`);
               if (depletionData.stok) lines.push(` Stok: ${depletionData.stok[idx]}`);
               if (depletionData.avg_daily) lines.push(` Avg: ${depletionData.avg_daily[idx]}/hari`);
               return lines;
@@ -464,7 +469,12 @@ function renderChartsFromStore() {
   renderSalesChart("chart-sales-full", dataStore.sales_trend || { labels: [], units: [] });
   renderStatusChart("chart-status-full", dataStore.status_chart || { labels: [], values: [], colors: [] }, "60%");
   renderTopSellersChart("chart-top-sellers", dataStore.top_sellers_chart || { labels: [], values: [], full_labels: [] });
-  renderDepletionChart(dataStore.depletion_chart || { labels: [], values: [] });
+  renderDepletionChart(dataStore.depletion_chart || { labels: [], values: [] }, "chart-depletion");
+  renderDepletionChart(
+    dataStore.category_depletion_chart || { labels: [], values: [] },
+    "chart-category-depletion",
+    { emptyText: "Tidak ada kategori dengan estimasi habis ≤30 hari" }
+  );
   return true;
 }
 
@@ -551,12 +561,13 @@ async function loadChartsPage() {
   if (preferCache() && renderChartsFromStore()) return;
   try {
     const days = document.getElementById("chart-period").value;
-    const [stockData, salesData, statusData, topData, depletionData] = await Promise.all([
+    const [stockData, salesData, statusData, topData, depletionData, categoryDepletion] = await Promise.all([
       fetchJSON(`/api/trends/stock?days=${days}`),
       fetchJSON(`/api/trends/sales?days=${days}`),
       fetchJSON("/api/charts/status"),
       fetchJSON("/api/charts/top-sellers?limit=15"),
       fetchJSON("/api/charts/stock-depletion?limit=15"),
+      fetchJSON("/api/charts/category-depletion?limit=15"),
     ]);
     if (hasStore()) {
       dataStore.stock_trend = stockData;
@@ -564,13 +575,17 @@ async function loadChartsPage() {
       dataStore.status_chart = statusData;
       dataStore.top_sellers_chart = topData;
       dataStore.depletion_chart = depletionData;
+      dataStore.category_depletion_chart = categoryDepletion;
       saveCache(dataStore);
     }
     renderStockChart("chart-stock-full", stockData, { pointRadius: 3 });
     renderSalesChart("chart-sales-full", salesData);
     renderStatusChart("chart-status-full", statusData, "60%");
     renderTopSellersChart("chart-top-sellers", topData);
-    renderDepletionChart(depletionData);
+    renderDepletionChart(depletionData, "chart-depletion");
+    renderDepletionChart(categoryDepletion, "chart-category-depletion", {
+      emptyText: "Tidak ada kategori dengan estimasi habis ≤30 hari",
+    });
   } catch {
     renderChartsFromStore();
   }
@@ -685,62 +700,242 @@ document.getElementById("btn-export-products-inline").addEventListener("click", 
   downloadFile("/api/export/excel/products", `broguy_produk_${Date.now()}.xlsx`);
 });
 
-async function exportToPDF(elementId, filename) {
-  const element = document.getElementById(elementId);
-  if (!element) return;
-  showToast("Membuat PDF, mohon tunggu...");
+function getJsPdf() {
+  if (window.jspdf?.jsPDF) return window.jspdf.jsPDF;
+  if (window.jsPDF) return window.jsPDF;
+  return null;
+}
+
+function addPdfWrappedText(pdf, text, x, y, maxWidth, lineHeight = 5) {
+  const lines = pdf.splitTextToSize(String(text || "-"), maxWidth);
+  pdf.text(lines, x, y);
+  return y + lines.length * lineHeight;
+}
+
+function ensurePdfPage(pdf, y, needed = 20) {
+  const pageHeight = pdf.internal.pageSize.getHeight();
+  if (y + needed > pageHeight - 12) {
+    pdf.addPage();
+    return 16;
+  }
+  return y;
+}
+
+async function exportDashboardPdf(filename) {
+  const JsPDF = getJsPdf();
+  if (!JsPDF) {
+    showToast("Library PDF belum siap. Refresh halaman lalu coba lagi.", "error");
+    return;
+  }
+  if (!hasStore()) {
+    showToast("Belum ada data untuk diexport. Upload dulu.", "error");
+    return;
+  }
+
+  showToast("Membuat PDF dashboard...");
   try {
-    const canvas = await html2canvas(element, {
-      backgroundColor: "#080c14",
-      scale: 2,
-      useCORS: true,
-      logging: false,
-    });
-    const imgData = canvas.toDataURL("image/png");
-    const { jsPDF } = window.jspdf;
-    const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+    const pdf = new JsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
     const pageWidth = pdf.internal.pageSize.getWidth();
-    const pageHeight = pdf.internal.pageSize.getHeight();
-    const imgWidth = pageWidth - 20;
-    const imgHeight = (canvas.height * imgWidth) / canvas.width;
-    if (imgHeight <= pageHeight - 20) {
-      pdf.addImage(imgData, "PNG", 10, 10, imgWidth, imgHeight);
+    const summary = dataStore.summary || {};
+    let y = 16;
+
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(16);
+    pdf.text("Broguy Stock & Sales Dashboard", 14, y);
+    y += 8;
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(10);
+    pdf.text(`Tanggal export: ${new Date().toLocaleString("id-ID")}`, 14, y);
+    y += 6;
+    if (summary.latest_report_date) {
+      pdf.text(`Data penjualan terakhir: ${formatDate(summary.latest_report_date)}`, 14, y);
+      y += 8;
     } else {
-      let remaining = imgHeight;
-      let srcY = 0;
-      const sliceHeight = ((pageHeight - 20) * canvas.width) / imgWidth;
-      while (remaining > 0) {
-        const sliceCanvas = document.createElement("canvas");
-        sliceCanvas.width = canvas.width;
-        sliceCanvas.height = Math.min(sliceHeight, canvas.height - srcY);
-        const ctx = sliceCanvas.getContext("2d");
-        ctx.drawImage(canvas, 0, srcY, canvas.width, sliceCanvas.height, 0, 0, canvas.width, sliceCanvas.height);
-        const sliceData = sliceCanvas.toDataURL("image/png");
-        const sliceImgHeight = (sliceCanvas.height * imgWidth) / canvas.width;
-        if (srcY > 0) pdf.addPage();
-        pdf.addImage(sliceData, "PNG", 10, 10, imgWidth, sliceImgHeight);
-        srcY += sliceCanvas.height;
-        remaining -= sliceImgHeight;
+      y += 4;
+    }
+
+    const metrics = [
+      ["Total Produk", summary.total_products],
+      ["Total Stok", summary.total_stock],
+      ["Penjualan Efektif", summary.total_sales],
+      ["Kritis (<=7 hari)", summary.critical_count],
+      ["Perhatian (<=30 hari)", summary.warning_count],
+      ["Aman", summary.healthy_count],
+    ];
+
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(12);
+    pdf.text("Ringkasan KPI", 14, y);
+    y += 7;
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(10);
+    metrics.forEach(([label, value]) => {
+      y = ensurePdfPage(pdf, y, 8);
+      pdf.text(`${label}: ${formatNumber(value || 0)}`, 16, y);
+      y += 6;
+    });
+
+    y += 4;
+    y = ensurePdfPage(pdf, y, 20);
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(12);
+    pdf.text("Stok Segera Habis", 14, y);
+    y += 7;
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(9);
+    const alerts = (dataStore.alerts || []).slice(0, 15);
+    if (!alerts.length) {
+      pdf.text("Tidak ada alert stok rendah.", 16, y);
+      y += 6;
+    } else {
+      alerts.forEach((a) => {
+        y = ensurePdfPage(pdf, y, 10);
+        y = addPdfWrappedText(
+          pdf,
+          `${a.master_sku} | ${a.nama_produk} | Stok ${a.stok_tersedia} | ${formatDays(a.days_remaining)}`,
+          16,
+          y,
+          pageWidth - 30,
+          4.5
+        );
+        y += 1.5;
+      });
+    }
+
+    y += 4;
+    y = ensurePdfPage(pdf, y, 20);
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(12);
+    pdf.text("Top Penjualan", 14, y);
+    y += 7;
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(9);
+    (dataStore.top_sellers || []).slice(0, 10).forEach((s, i) => {
+      y = ensurePdfPage(pdf, y, 10);
+      y = addPdfWrappedText(
+        pdf,
+        `#${i + 1} ${s.nama_produk} | ${s.master_sku} | Efektif ${s.penjualan_efektif} | Avg ${s.avg_daily_sales}/hari`,
+        16,
+        y,
+        pageWidth - 30,
+        4.5
+      );
+      y += 1.5;
+    });
+
+    // Optional chart images if available
+    const chartIds = ["chart-stock", "chart-status"];
+    for (const id of chartIds) {
+      if (!charts[id]) continue;
+      try {
+        const img = charts[id].toBase64Image("image/png", 1);
+        y = ensurePdfPage(pdf, y, 70);
+        pdf.addImage(img, "PNG", 14, y, pageWidth - 28, 55);
+        y += 60;
+      } catch {
+        // ignore chart image failure
       }
     }
+
     pdf.save(filename);
-    showToast("PDF berhasil diunduh!");
-  } catch {
-    showToast("Gagal membuat PDF", "error");
+    showToast("PDF dashboard berhasil diunduh!");
+  } catch (err) {
+    console.error(err);
+    showToast("Gagal membuat PDF dashboard", "error");
+  }
+}
+
+async function exportChartsPdf(filename) {
+  const JsPDF = getJsPdf();
+  if (!JsPDF) {
+    showToast("Library PDF belum siap. Refresh halaman lalu coba lagi.", "error");
+    return;
+  }
+  if (!hasStore()) {
+    showToast("Belum ada data untuk diexport. Upload dulu.", "error");
+    return;
+  }
+
+  showToast("Menyiapkan grafik untuk PDF...");
+  navigateTo("charts");
+  renderChartsFromStore();
+  await new Promise((r) => setTimeout(r, 700));
+
+  try {
+    const pdf = new JsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    const pageHeight = pdf.internal.pageSize.getHeight();
+    let first = true;
+
+    const chartList = [
+      ["chart-stock-full", "Trend Total Stok"],
+      ["chart-sales-full", "Trend Penjualan Efektif"],
+      ["chart-status-full", "Distribusi Status"],
+      ["chart-top-sellers", "Top 15 Produk Terlaris"],
+      ["chart-depletion", "Estimasi Stok Habis per SKU"],
+      ["chart-category-depletion", "Estimasi Stok Habis per Kategori"],
+    ];
+
+    let added = 0;
+    for (const [id, title] of chartList) {
+      if (!charts[id]) continue;
+      try {
+        const img = charts[id].toBase64Image("image/png", 1);
+        if (!first) pdf.addPage();
+        first = false;
+        pdf.setFont("helvetica", "bold");
+        pdf.setFontSize(14);
+        pdf.text(title, 14, 14);
+        pdf.setFont("helvetica", "normal");
+        pdf.setFontSize(9);
+        pdf.text(`Diexport: ${new Date().toLocaleString("id-ID")}`, 14, 20);
+        const imgWidth = pageWidth - 28;
+        const imgHeight = Math.min(pageHeight - 30, 150);
+        pdf.addImage(img, "PNG", 14, 26, imgWidth, imgHeight);
+        added += 1;
+      } catch (err) {
+        console.warn("Skip chart PDF", id, err);
+      }
+    }
+
+    if (!added) {
+      // Fallback text report if charts cannot be captured
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(14);
+      pdf.text("Grafik & Analitik (Ringkasan Teks)", 14, 16);
+      let y = 28;
+      pdf.setFont("helvetica", "normal");
+      pdf.setFontSize(10);
+      const cat = dataStore.category_depletion_chart || {};
+      pdf.text("Kategori berisiko (<=30 hari):", 14, y);
+      y += 7;
+      (cat.full_labels || []).slice(0, 20).forEach((name, i) => {
+        const days = (cat.values || [])[i];
+        const skus = (cat.sku_count || [])[i];
+        const line = `${i + 1}. ${name} | ${days} hari | ${skus || 0} SKU`;
+        const lines = pdf.splitTextToSize(line, pageWidth - 28);
+        if (y + lines.length * 5 > pageHeight - 12) {
+          pdf.addPage();
+          y = 16;
+        }
+        pdf.text(lines, 14, y);
+        y += lines.length * 5 + 1;
+      });
+    }
+
+    pdf.save(filename);
+    showToast("PDF grafik berhasil diunduh!");
+  } catch (err) {
+    console.error(err);
+    showToast("Gagal membuat PDF grafik", "error");
   }
 }
 
 document.getElementById("btn-export-dashboard-pdf").addEventListener("click", () => {
-  exportToPDF("exportable-overview", `broguy_dashboard_${Date.now()}.pdf`);
+  exportDashboardPdf(`broguy_dashboard_${Date.now()}.pdf`);
 });
-document.getElementById("btn-export-charts-pdf").addEventListener("click", async () => {
-  document.querySelectorAll(".nav-item").forEach((b) => b.classList.remove("active"));
-  document.querySelector('[data-section="charts"]').classList.add("active");
-  document.querySelectorAll("section").forEach((s) => s.classList.add("hidden"));
-  document.getElementById("section-charts").classList.remove("hidden");
-  renderChartsFromStore();
-  await new Promise((r) => setTimeout(r, 400));
-  exportToPDF("exportable-charts", `broguy_grafik_${Date.now()}.pdf`);
+document.getElementById("btn-export-charts-pdf").addEventListener("click", () => {
+  exportChartsPdf(`broguy_grafik_${Date.now()}.pdf`);
 });
 
 function openUploadModal() {

@@ -259,6 +259,54 @@ def get_stock_depletion_chart(db: Session, limit: int = 15) -> dict:
     }
 
 
+def get_category_depletion_chart(db: Session, limit: int = 15) -> dict:
+    """Aggregate stockout risk by Nama Master Produk (nama_produk)."""
+    products = db.query(Product).filter(Product.avg_daily_sales > 0).all()
+    categories: dict[str, dict] = {}
+
+    for p in products:
+        days = estimate_days_remaining(p.stok_tersedia, p.avg_daily_sales)
+        if days is None or p.stok_tersedia <= 0 or days > 30:
+            continue
+
+        nama = (p.nama_produk or p.master_sku).strip() or p.master_sku
+        bucket = categories.setdefault(
+            nama,
+            {"stok": 0, "avg_daily": 0.0, "sku_count": 0, "min_days": None},
+        )
+        bucket["stok"] += p.stok_tersedia
+        bucket["avg_daily"] += p.avg_daily_sales
+        bucket["sku_count"] += 1
+        bucket["min_days"] = days if bucket["min_days"] is None else min(bucket["min_days"], days)
+
+    items = []
+    for nama, bucket in categories.items():
+        days = estimate_days_remaining(bucket["stok"], bucket["avg_daily"])
+        if days is None:
+            continue
+        items.append({
+            "label": nama[:40] + ("…" if len(nama) > 40 else ""),
+            "full_label": nama,
+            "days": days,
+            "min_days": round(bucket["min_days"], 1) if bucket["min_days"] is not None else days,
+            "stok": bucket["stok"],
+            "avg_daily": round(bucket["avg_daily"], 2),
+            "sku_count": bucket["sku_count"],
+        })
+
+    items.sort(key=lambda x: x["days"])
+    items = items[:limit]
+    return {
+        "labels": [i["label"] for i in items],
+        "values": [i["days"] for i in items],
+        "full_labels": [i["full_label"] for i in items],
+        "stok": [i["stok"] for i in items],
+        "avg_daily": [i["avg_daily"] for i in items],
+        "sku_count": [i["sku_count"] for i in items],
+        "min_days": [i["min_days"] for i in items],
+    }
+
+
 def get_import_logs(db: Session, limit: int = 20) -> list[dict]:
     logs = db.query(ImportLog).order_by(ImportLog.imported_at.desc()).limit(limit).all()
     return [
@@ -287,6 +335,7 @@ def get_dashboard_snapshot(db: Session) -> dict:
         "status_chart": get_status_distribution(db),
         "top_sellers_chart": get_top_sellers_chart(db, limit=15),
         "depletion_chart": get_stock_depletion_chart(db, limit=15),
+        "category_depletion_chart": get_category_depletion_chart(db, limit=15),
         "imports": get_import_logs(db, limit=50),
         "captured_at": date.today().isoformat(),
     }
