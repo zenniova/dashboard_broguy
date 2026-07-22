@@ -61,7 +61,13 @@ async def index():
 
 @app.get("/api/health")
 def api_health():
-    return {"status": "ok", "upload_only": UPLOAD_ONLY}
+    from app.config import IS_VERCEL
+
+    return {
+        "status": "ok",
+        "upload_only": UPLOAD_ONLY,
+        "platform": "vercel" if IS_VERCEL else "local",
+    }
 
 
 @app.get("/api/config")

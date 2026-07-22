@@ -1,0 +1,16 @@
+[project]
+name = "broguy-dashboard"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi==0.115.6",
+  "uvicorn[standard]==0.34.0",
+  "sqlalchemy==2.0.36",
+  "python-multipart==0.0.20",
+  "watchdog==6.0.0",
+  "jinja2==3.1.5",
+  "aiofiles==24.1.0",
+  "openpyxl==3.1.5",
+]
+
+[tool.vercel]
+entrypoint = "app.main:app"
