@@ -3,7 +3,7 @@ const charts = {};
 let appConfig = { upload_only: false, features: { folder_watch: true, folder_scan: true } };
 let dataStore = null;
 
-const CACHE_KEY = "broguy_dashboard_cache_v1";
+const CACHE_KEY = "broguy_dashboard_cache_v2";
 const STATUS_LABELS = { healthy: "Aman", warning: "Perhatian", critical: "Kritis" };
 const CHART_COLORS = {
   primary: "#3b82f6",
