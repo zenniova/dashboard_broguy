@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Broguy Stock & Sales Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="logo">
+        <div class="logo-icon">B</div>
+        <div class="logo-text">
+          <h1>Broguy</h1>
+          <span>Analytics Hub</span>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <div class="nav-group-label">Menu</div>
+        <button class="nav-item active" data-section="overview">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+          Overview
+        </button>
+        <button class="nav-item" data-section="charts">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          Grafik & Analitik
+        </button>
+        <button class="nav-item" data-section="products">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+          Analisis Produk
+        </button>
+
+        <div class="nav-group-label">Data</div>
+        <button class="nav-item" data-section="imports">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          Upload Data
+        </button>
+        <button class="nav-item" data-section="export">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Export
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <span class="status-dot"></span>
+        <span id="sidebar-status">Siap</span>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- OVERVIEW -->
+      <section id="section-overview">
+        <div class="page-header">
+          <div>
+            <h2>Dashboard Overview</h2>
+            <p id="report-date-label">Monitoring stok & estimasi kehabisan</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-ghost" id="btn-refresh">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+              Refresh
+            </button>
+            <button class="btn btn-primary" id="btn-upload">Upload CSV</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid" id="exportable-overview">
+          <div class="kpi-card accent">
+            <div class="kpi-icon">📦</div>
+            <div class="kpi-label">Total Produk</div>
+            <div class="kpi-value" id="kpi-products">-</div>
+          </div>
+          <div class="kpi-card accent">
+            <div class="kpi-icon">🏭</div>
+            <div class="kpi-label">Total Stok</div>
+            <div class="kpi-value" id="kpi-stock">-</div>
+          </div>
+          <div class="kpi-card accent">
+            <div class="kpi-icon">📈</div>
+            <div class="kpi-label">Penjualan Efektif</div>
+            <div class="kpi-value" id="kpi-sales">-</div>
+          </div>
+          <div class="kpi-card critical">
+            <div class="kpi-icon">🔴</div>
+            <div class="kpi-label">Kritis (&lt;7 hari)</div>
+            <div class="kpi-value" id="kpi-critical">-</div>
+          </div>
+          <div class="kpi-card warning">
+            <div class="kpi-icon">🟡</div>
+            <div class="kpi-label">Perhatian (&lt;30 hari)</div>
+            <div class="kpi-value" id="kpi-warning">-</div>
+          </div>
+          <div class="kpi-card success">
+            <div class="kpi-icon">🟢</div>
+            <div class="kpi-label">Stok Aman</div>
+            <div class="kpi-value" id="kpi-healthy">-</div>
+          </div>
+        </div>
+
+        <div class="charts-grid">
+          <div class="chart-card">
+            <div class="chart-card-header"><h3>Trend Stok</h3><span class="chart-badge">30 hari</span></div>
+            <div class="chart-container"><canvas id="chart-stock"></canvas></div>
+          </div>
+          <div class="chart-card">
+            <div class="chart-card-header"><h3>Distribusi Status Stok</h3></div>
+            <div class="chart-container chart-container-donut"><canvas id="chart-status"></canvas></div>
+          </div>
+        </div>
+
+        <div class="alerts-grid">
+          <div class="table-section">
+            <div class="table-header"><h3>⚠ Stok Segera Habis</h3></div>
+            <div class="alert-list" id="alert-list"></div>
+          </div>
+          <div class="table-section">
+            <div class="table-header"><h3>🏆 Top Penjualan</h3></div>
+            <div id="top-sellers-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHARTS -->
+      <section id="section-charts" class="hidden">
+        <div class="page-header">
+          <div>
+            <h2>Grafik & Analitik</h2>
+            <p>Visualisasi data stok dan penjualan</p>
+          </div>
+          <div class="header-actions">
+            <select class="filter-select" id="chart-period">
+              <option value="30">30 Hari</option>
+              <option value="60">60 Hari</option>
+              <option value="90">90 Hari</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="charts-grid charts-grid-full" id="exportable-charts">
+          <div class="chart-card chart-card-wide">
+            <div class="chart-card-header"><h3>Trend Total Stok</h3></div>
+            <div class="chart-container chart-container-lg"><canvas id="chart-stock-full"></canvas></div>
+          </div>
+          <div class="chart-card">
+            <div class="chart-card-header"><h3>Trend Penjualan Efektif</h3></div>
+            <div class="chart-container chart-container-lg"><canvas id="chart-sales-full"></canvas></div>
+          </div>
+          <div class="chart-card">
+            <div class="chart-card-header"><h3>Distribusi Status</h3></div>
+            <div class="chart-container chart-container-lg"><canvas id="chart-status-full"></canvas></div>
+          </div>
+          <div class="chart-card chart-card-wide">
+            <div class="chart-card-header"><h3>Top 15 Produk Terlaris</h3></div>
+            <div class="chart-container chart-container-lg"><canvas id="chart-top-sellers"></canvas></div>
+          </div>
+          <div class="chart-card chart-card-wide">
+            <div class="chart-card-header"><h3>Estimasi Stok Habis (≤30 Hari)</h3></div>
+            <div class="chart-container chart-container-lg"><canvas id="chart-depletion"></canvas></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PRODUCTS -->
+      <section id="section-products" class="hidden">
+        <div class="page-header">
+          <div>
+            <h2>Analisis Produk</h2>
+            <p>Total penjualan, rata-rata harian, & estimasi stok habis</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-ghost" id="btn-export-products-inline">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              Export Excel
+            </button>
+          </div>
+        </div>
+
+        <div class="legend">
+          <div class="legend-item"><span class="legend-dot healthy"></span> Aman (&gt;30 hari)</div>
+          <div class="legend-item"><span class="legend-dot warning"></span> Perhatian (&le;30 hari)</div>
+          <div class="legend-item"><span class="legend-dot critical"></span> Kritis (&le;7 hari / habis)</div>
+        </div>
+
+        <div class="table-section">
+          <div class="table-header">
+            <h3>Semua Produk</h3>
+            <div class="table-controls">
+              <input type="text" class="search-input" id="search-input" placeholder="Cari SKU / produk...">
+              <select class="filter-select" id="status-filter">
+                <option value="all">Semua Status</option>
+                <option value="critical">Kritis</option>
+                <option value="warning">Perhatian</option>
+                <option value="healthy">Aman</option>
+              </select>
+              <select class="filter-select" id="sort-filter">
+                <option value="days_remaining">Estimasi Habis</option>
+                <option value="stok">Stok Terendah</option>
+                <option value="sales">Penjualan Tertinggi</option>
+                <option value="avg_daily">Avg Harian</option>
+                <option value="sku">SKU</option>
+              </select>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Produk</th>
+                  <th>MSKU</th>
+                  <th>Stok</th>
+                  <th>Total Penjualan</th>
+                  <th>Efektif</th>
+                  <th>Avg/Hari</th>
+                  <th>Estimasi Habis</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="products-table-body"></tbody>
+            </table>
+          </div>
+          <div class="pagination">
+            <span id="pagination-info">-</span>
+            <div class="pagination-btns">
+              <button id="btn-prev" disabled>← Prev</button>
+              <button id="btn-next" disabled>Next →</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- IMPORTS -->
+      <section id="section-imports" class="hidden">
+        <div class="page-header">
+          <div>
+            <h2>Upload Data</h2>
+            <p id="import-subtitle">Upload CSV stok & penjualan untuk update dashboard</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-primary" id="btn-upload-2">Upload Satu File</button>
+          </div>
+        </div>
+
+        <div class="upload-batch-card">
+          <h3>📤 Upload Harian</h3>
+          <p>Upload kedua file sekaligus untuk update dashboard</p>
+          <div class="upload-batch-grid">
+            <div class="upload-zone" id="zone-stock">
+              <div class="upload-zone-icon">📦</div>
+              <div class="upload-zone-label">File Stok</div>
+              <div class="upload-zone-hint">Stock05-*.csv</div>
+              <input type="file" id="batch-stock" accept=".csv" hidden>
+              <div class="upload-zone-file" id="batch-stock-name">Belum dipilih</div>
+              <button class="btn btn-ghost btn-sm" id="btn-pick-stock">Pilih File</button>
+            </div>
+            <div class="upload-zone" id="zone-sales">
+              <div class="upload-zone-icon">📈</div>
+              <div class="upload-zone-label">File Penjualan</div>
+              <div class="upload-zone-hint">MVSR_*_Export.csv</div>
+              <input type="file" id="batch-sales" accept=".csv" hidden>
+              <div class="upload-zone-file" id="batch-sales-name">Belum dipilih</div>
+              <button class="btn btn-ghost btn-sm" id="btn-pick-sales">Pilih File</button>
+            </div>
+          </div>
+          <button class="btn btn-primary btn-block" id="btn-batch-upload" style="margin-top:16px">
+            Import & Update Dashboard
+          </button>
+        </div>
+
+        <div class="info-card" id="local-import-info">
+          <h4>📁 Mode Lokal (Opsional)</h4>
+          <p>Letakkan file CSV ke folder berikut untuk auto-import:</p>
+          <div class="code-list">
+            <code>data/incoming/stock/</code> — Export stok (Stock05-*.csv)<br>
+            <code>data/incoming/sales/</code> — Laporan MVSR (MVSR_*_Export.csv)
+          </div>
+          <button class="btn btn-ghost" id="btn-scan" style="margin-top:12px">Scan Folder</button>
+        </div>
+
+        <div class="table-section">
+          <div class="table-header"><h3>Riwayat Import</h3></div>
+          <div id="import-list-full"></div>
+        </div>
+      </section>
+
+      <!-- EXPORT -->
+      <section id="section-export" class="hidden">
+        <div class="page-header">
+          <div>
+            <h2>Export Data</h2>
+            <p>Download laporan dashboard & data produk</p>
+          </div>
+        </div>
+
+        <div class="export-grid">
+          <div class="export-card">
+            <div class="export-icon excel">📊</div>
+            <h3>Export Dashboard Excel</h3>
+            <p>Ringkasan KPI, semua produk, alert stok, dan top penjualan dalam multi-sheet Excel.</p>
+            <button class="btn btn-primary btn-block" id="btn-export-dashboard-excel">Download Excel</button>
+          </div>
+          <div class="export-card">
+            <div class="export-icon excel">📋</div>
+            <h3>Export Data Produk Excel</h3>
+            <p>Semua data analisis produk: stok, penjualan, avg harian, estimasi habis, status.</p>
+            <button class="btn btn-primary btn-block" id="btn-export-products-excel">Download Excel</button>
+          </div>
+          <div class="export-card">
+            <div class="export-icon pdf">📄</div>
+            <h3>Export Dashboard PDF</h3>
+            <p>Snapshot visual dashboard overview termasuk KPI cards dan grafik utama.</p>
+            <button class="btn btn-accent btn-block" id="btn-export-dashboard-pdf">Download PDF</button>
+          </div>
+          <div class="export-card">
+            <div class="export-icon pdf">🖼️</div>
+            <h3>Export Grafik PDF</h3>
+            <p>Snapshot halaman grafik & analitik lengkap dalam format PDF.</p>
+            <button class="btn btn-accent btn-block" id="btn-export-charts-pdf">Download PDF</button>
+          </div>
+        </div>
+
+        <div class="export-preview" id="export-preview-area">
+          <div class="table-header"><h3>Preview Ringkasan</h3></div>
+          <div class="export-preview-grid" id="export-preview-kpi"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="modal-overlay" id="upload-modal">
+    <div class="modal">
+      <h3>Upload CSV</h3>
+      <div class="form-group">
+        <label>Tipe Import</label>
+        <select id="upload-type">
+          <option value="auto">Auto Detect</option>
+          <option value="stock">Stok (Stock05)</option>
+          <option value="sales">Penjualan (MVSR)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>File CSV</label>
+        <input type="file" id="upload-file" accept=".csv">
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" id="btn-cancel-upload">Batal</button>
+        <button class="btn btn-primary" id="btn-submit-upload">Import</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="/static/js/dashboard.js"></script>
+</body>
+</html>
